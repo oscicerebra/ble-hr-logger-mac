@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scan, inspect and record a Bluetooth LE heart-rate chest strap on macOS."""
+"""Scan, inspect and record a Bluetooth LE heart-rate chest strap (COOSPO, Polar, Garmin) on macOS."""
 import argparse
 import asyncio
 import csv
@@ -10,6 +10,16 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+# ============================================================================
+# YOUR STRAP
+# 1. Run the scan (menu choice 3) and find your strap marked HEART RATE.
+# 2. Paste its identifier between the quotes below, then save this file.
+#    Example: DEVICE_ID = "12345678-ABCD-1234-ABCD-1234567890AB"
+# Leave it empty ("") if you prefer to choose the strap with setup (choice 1).
+# The service UUIDs further down are Bluetooth standards. Do not change them.
+DEVICE_ID = ""
+# ============================================================================
 
 ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / "my_strap.json"
@@ -119,6 +129,7 @@ async def setup():
     has_rr = any(r["rr_ticks"] for r in readings)
     print(f"Received {len(readings)} readings. Latest heart rate: {readings[-1]['hr']} BPM")
     print("RR intervals:", "YES" if has_rr else "NOT SEEN (HRV cannot be computed without them)")
+    print(f'To put it in the script instead: DEVICE_ID = "{device.address}"')
     CONFIG.write_text(json.dumps({
         "name": name, "identifier": device.address,
         "service_uuid": HR_SERVICE, "measurement_uuid": HR_MEASUREMENT,
@@ -126,18 +137,29 @@ async def setup():
     print(f"\nSaved to {CONFIG.name}. You can now record.")
 
 
+def saved_strap():
+    """The identifier typed into DEVICE_ID wins over the one saved by setup."""
+    typed = DEVICE_ID.strip()
+    if typed:
+        return {"identifier": typed, "name": None}
+    if CONFIG.exists():
+        return json.loads(CONFIG.read_text())
+    raise RuntimeError("No strap chosen. Run setup, or fill in DEVICE_ID in hr_logger.py.")
+
+
+def matches(saved, address, *names):
+    return (address.upper() == saved["identifier"].upper()
+            or (saved["name"] is not None and saved["name"] in names))
+
+
 async def record(seconds):
     from bleak import BleakClient, BleakScanner
-    if not CONFIG.exists():
-        raise RuntimeError("No strap saved yet. Run setup first.")
-    saved = json.loads(CONFIG.read_text())
-    print(f"Looking for {saved['name']}...")
+    saved = saved_strap()
+    print(f"Looking for {saved['name'] or saved['identifier']}...")
     device = await BleakScanner.find_device_by_filter(
-        lambda d, a: d.address == saved["identifier"]
-        or (saved["name"] is not None and saved["name"] in (d.name, a.local_name)),
-        timeout=60)
+        lambda d, a: matches(saved, d.address, d.name, a.local_name), timeout=60)
     if device is None:
-        raise RuntimeError("Saved strap not found. Wear it, or run setup again.")
+        raise RuntimeError("Strap not found. Wear it, then check DEVICE_ID or run setup again.")
 
     folder = DATA / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     folder.mkdir(parents=True)
@@ -172,6 +194,8 @@ async def record(seconds):
 
             async with BleakClient(device, timeout=30,
                                    disconnected_callback=lambda _: lost.set()) as client:
+                if client.services.get_characteristic(HR_MEASUREMENT) is None:
+                    raise RuntimeError("This device has no Heart Rate Measurement (2A37). Check DEVICE_ID.")
                 await client.start_notify(HR_MEASUREMENT, receive)
                 print(f"Recording for {seconds} seconds. Press Control-C to stop early.")
                 start, last, seen = time.monotonic(), time.monotonic(), 0

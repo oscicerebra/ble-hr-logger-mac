@@ -1,6 +1,8 @@
 import unittest
+from unittest import mock
 
-from hr_logger import decode, quality
+import hr_logger
+from hr_logger import decode, matches, quality, saved_strap
 
 
 class TestDecode(unittest.TestCase):
@@ -27,6 +29,14 @@ class TestDecode(unittest.TestCase):
     def test_quality(self):
         self.assertEqual(quality(decode(bytes.fromhex("0048"))), "ok")
         self.assertEqual(quality(decode(bytes.fromhex("0448"))), "review")
+
+
+class TestStrapChoice(unittest.TestCase):
+    def test_typed_identifier_wins_and_ignores_case(self):
+        with mock.patch.object(hr_logger, "DEVICE_ID", " abcd-12 "):
+            saved = saved_strap()
+        self.assertTrue(matches(saved, "ABCD-12", "Polar H10"))
+        self.assertFalse(matches(saved, "OTHER", "Polar H10", None))
 
 
 if __name__ == "__main__":

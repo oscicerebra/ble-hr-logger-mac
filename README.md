@@ -1,8 +1,26 @@
-# COOSPO heart-rate logger for Apple silicon Macs
+# Bluetooth heart-rate strap logger for Apple silicon Macs
+
+For COOSPO, Polar, Garmin and other chest straps.
 
 Find your own chest strap, see its Bluetooth identifiers, and record heart rate (HR) and RR intervals to CSV. No code editing needed.
 
-It uses the standard Bluetooth Heart Rate Service, so other straps that follow the standard may also work.
+It works with straps that use the standard Bluetooth Heart Rate Service. ANT+ only straps will not work.
+
+## Supported straps
+
+| Strap | Expected to work | Bluetooth connections at once | Tested here |
+|---|---|---|---|
+| COOSPO chest strap (advertised as `808S ...`) | Yes | Not checked | Yes |
+| Polar H10 | Yes | 2 | No |
+| Polar H9 | Yes | 1 | No |
+| Garmin HRM-Dual | Yes | 2 | No |
+| Garmin HRM-Pro, HRM-Pro Plus, HRM 200, HRM 600 | Yes | 3 | No |
+| Garmin HRM-Run, HRM-Tri | No (ANT+ only) | - | No |
+
+"Expected" is based on maker specifications ([Polar H10](https://support.polar.com/e_manuals/h10-heart-rate-sensor/polar-h10-user-manual-english/manual.pdf), [Garmin strap list](https://support.garmin.com/hr-HR/?faq=Zj1947s6pqAHzBCAhLhrC9), [Garmin HRM-Dual](https://www.garmin.com/en-ZA/p/649059/)), not on a test by this project.
+
+- **Polar H9:** disconnect your watch or phone first, because it allows only one connection.
+- **Garmin HRM 200 / HRM 600:** these also offer a secure, encrypted mode. Use the open (unsecured) mode, set in the Garmin Connect app.
 
 ## What has been tested
 
@@ -11,7 +29,7 @@ It uses the standard Bluetooth Heart Rate Service, so other straps that follow t
 | Mac | Mac mini M4, macOS 27.3.1 |
 | Strap | One COOSPO model (advertised as `808S ...`): HR and RR received |
 | Libraries | Python 3.13, Bleak 2.1.1 |
-| Other straps, Macs, macOS versions | Not tested |
+| Polar, Garmin, other Macs, other macOS versions | Not tested |
 
 The live test covered setup and a 30-second recording with `hr_logger.py`. Double-clicking `Start.command` in Finder and the ZIP download route have not been tested.
 
@@ -39,9 +57,30 @@ python3 -m venv .venv
 .venv/bin/python hr_logger.py record --seconds 300
 ```
 
+## Scan, then put your identifier in the script
+
+This is optional: menu choice **1** does the same job without editing. Use these steps if you want the strap fixed inside the script.
+
+1. Wear the strap. Double-click `Start.command` and choose **3** (Scan only).
+2. Find your strap in the list. It is marked `HEART RATE` and usually shows the brand name, such as `Polar H10 ...`, `HRM...` or `808S ...`.
+3. Select the long code on that line and press Command-C. It looks like `12345678-ABCD-1234-ABCD-1234567890AB`.
+4. In Finder, right-click `hr_logger.py` and choose **Open With > TextEdit**. In TextEdit, open **Edit > Substitutions** and make sure **Smart Quotes** is off.
+5. Near the top, find `DEVICE_ID = ""` and paste the code between the quotes:
+
+   ```python
+   DEVICE_ID = "12345678-ABCD-1234-ABCD-1234567890AB"
+   ```
+
+6. Press Command-S. Keep it as plain text with the `.py` ending.
+7. Double-click `Start.command` and choose **2** to record.
+
+To switch straps, replace the code. To go back to setup, leave the quotes empty.
+
+Do not paste a service UUID (`0000180d-...`) here. `DEVICE_ID` is the code for your own strap. Remove it before sharing your copy of the file.
+
 ## Your identifiers
 
-Setup prints every service and characteristic on your strap and saves the choice to `my_strap.json`.
+Setup prints every service and characteristic on your strap and saves the choice to `my_strap.json`. A code typed into `DEVICE_ID` takes priority over it.
 
 | Name | UUID | Same for everyone? |
 |---|---|---|
