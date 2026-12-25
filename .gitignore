@@ -1,0 +1,6 @@
+.venv/
+data/
+my_strap.json
+__pycache__/
+*.pyc
+.DS_Store
